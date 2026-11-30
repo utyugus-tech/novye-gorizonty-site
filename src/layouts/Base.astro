@@ -1,5 +1,317 @@
+
 ---
 import '../styles/global.css';
+import { getCollection } from 'astro:content';
+
 const { title = 'Новые Горизонты', description = 'Космос. Наука. Технологии.' } = Astro.props;
+
+const currentPath = Astro.url.pathname;
+
+const articles = await getCollection(
+  'articles',
+  ({ data }) => data.status === 'publish'
+);
+
+const getHref = (entry) => {
+  try {
+    return new URL(entry.data.original_url).pathname;
+  } catch {
+    return `/${entry.slug}/`;
+  }
+};
+
+const groups = [
+  {
+    label: 'Космос и Вселенная',
+    href: '/category/kosmos/',
+    keyword: 'космос',
+  },
+  {
+    label: 'Медицина',
+    href: '/category/medicina/',
+    keyword: 'медицина',
+  },
+  {
+    label: 'Технологии',
+    href: '/category/technologies/',
+    keyword: 'новые технологии',
+  },
+];
+
+const menus = groups.map((group) => ({
+  ...group,
+  items: articles
+    .filter((entry) =>
+      entry.data.categories.some((category) =>
+        category.toLowerCase().includes(group.keyword)
+      )
+    )
+    .sort((a, b) => b.data.date.localeCompare(a.data.date)),
+}));
+
+const featured = [...articles]
+  .sort((a, b) => b.data.date.localeCompare(a.data.date))
+  .slice(0, 3);
 ---
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="description" content={description}/><title>{title}</title></head><body><header style="border-bottom:1px solid #263448"><div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 0"><a href="/" class="serif" style="font-size:24px;font-weight:700">Новые <span class="accent">Горизонты</span></a><nav style="display:flex;gap:20px;flex-wrap:wrap;font-size:14px"><a href="/">Главная</a><a href="/category/kosmos/">Космос и Вселенная</a><a href="/category/medicina/">Медицина</a><a href="/category/novye-tekhnologii/">Технологии</a><a href="/#featured">Интересные статьи</a></nav></div></header><main><slot /></main><footer style="margin-top:80px;border-top:1px solid #263448;padding:32px 0"><div class="wrap muted" style="display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap"><span>© {new Date().getFullYear()} Новые Горизонты</span><span>Космос. Наука. Технологии.</span></div></footer></body></html>
+
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content={description} />
+  <title>{title}</title>
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="/" class="serif site-logo">
+        Новые <span class="accent">Горизонты</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Главная навигация">
+        <a
+  href="/"
+  class:list={['nav-trigger', currentPath === '/' && 'active']}
+>
+  Главная
+</a>
+
+        {menus.map((menu) => (
+          <div class="nav-dropdown">
+            <a
+  href={menu.href}
+  class:list={[
+    'nav-trigger',
+    currentPath.startsWith(menu.href) && 'active'
+  ]}
+>
+  {menu.label}
+</a>
+
+            <div class="dropdown-menu">
+              <a href={menu.href} class="dropdown-heading">
+                Все материалы раздела →
+              </a>
+
+              {menu.items.map((entry) => (
+                <a href={getHref(entry)} class="dropdown-link">
+                  {entry.data.title}
+                </a>
+              ))}
+            </div>
+          </div>
+        ))}
+
+        <div class="nav-dropdown">
+          <a
+  href="/#featured"
+  class:list={['nav-trigger', currentPath === '/' && 'active']}
+>
+  Интересные статьи
+</a>
+
+          <div class="dropdown-menu dropdown-featured">
+            <a href="/#featured" class="dropdown-heading">
+              Рекомендуем прочитать →
+            </a>
+
+            {featured.map((entry) => (
+              <a href={getHref(entry)} class="dropdown-link">
+                {entry.data.title}
+              </a>
+            ))}
+          </div>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <slot />
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner muted">
+      <span>© {new Date().getFullYear()} Новые Горизонты</span>
+      <span>Космос. Наука. Технологии.</span>
+    </div>
+  </footer>
+
+<script>
+  const featuredSection = document.querySelector('#featured');
+  const homeLink = document.querySelector('.main-nav a[href="/"]');
+  const featuredLink = document.querySelector('.main-nav a[href="/#featured"]');
+
+  if (featuredSection && homeLink && featuredLink) {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        featuredLink.classList.toggle('active', entry.isIntersecting);
+        homeLink.classList.toggle('active', !entry.isIntersecting);
+      },
+      { threshold: 0.2 }
+    );
+
+    observer.observe(featuredSection);
+  }
+</script>
+
+</body>
+</html>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    border-bottom: 1px solid rgba(98, 200, 232, 0.18);
+transition: background 0.3s ease, border-color 0.3s ease;
+    background: rgba(8, 13, 24, 0.72);
+backdrop-filter: blur(14px);
+-webkit-backdrop-filter: blur(14px);
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 20px 0;
+  }
+
+  .site-logo {
+    flex-shrink: 0;
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  .main-nav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+
+  .main-nav a {
+  color: var(--text);
+  position: relative;
+  transition: color .25s ease;
+}
+
+.main-nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -7px;
+  width: 100%;
+  height: 2px;
+  background: var(--gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .55s ease;
+}
+
+.main-nav a:hover,
+.main-nav a:focus-visible {
+  color: var(--gold);
+}
+
+.main-nav a:hover::after,
+.main-nav a:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.main-nav a.active {
+  color: var(--gold);
+}
+
+.main-nav a.active::after {
+  transform: scaleX(1);
+}
+
+  .nav-dropdown {
+    position: relative;
+  }
+
+  .nav-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 0;
+  }
+
+  .dropdown-arrow {
+    color: var(--gold);
+    font-size: 16px;
+  }
+
+  .dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: -16px;
+    width: 290px;
+    max-height: 65vh;
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid #2b3b50;
+    border-radius: 12px;
+    background: #111b2a;
+    box-shadow: 0 16px 40px #0009;
+  }
+
+  .nav-dropdown:hover .dropdown-menu,
+  .nav-dropdown:focus-within .dropdown-menu {
+    display: block;
+  }
+
+  .dropdown-menu a {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 7px;
+    line-height: 1.4;
+  }
+
+  .dropdown-menu a:hover {
+    background: #1c2a3c;
+    color: var(--gold);
+  }
+
+  .dropdown-menu .dropdown-heading {
+    margin-bottom: 6px;
+    border-bottom: 1px solid #2b3b50;
+    color: var(--gold);
+    font-weight: 700;
+  }
+
+  .site-footer {
+    margin-top: 80px;
+    border-top: 1px solid #263448;
+    padding: 32px 0;
+  }
+
+  .footer-inner {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 760px) {
+    .header-inner {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .main-nav {
+      gap: 8px 16px;
+    }
+
+    .dropdown-menu {
+      left: 0;
+      width: min(290px, calc(100vw - 40px));
+    }
+  }
+</style>

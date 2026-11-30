@@ -1,9 +1,183 @@
+
 ---
 import Base from '../layouts/Base.astro';
 import { getCollection, render } from 'astro:content';
-const entries = [...await getCollection('articles'), ...await getCollection('pages')];
-function pathFor(e){try{return decodeURI(new URL(e.data.original_url).pathname).replace(/^\/+|\/+$/g,'')}catch{return e.data.slug}}
-export async function getStaticPaths(){const entries=[...await getCollection('articles'),...await getCollection('pages')];const seen=new Set();return entries.filter(e=>e.data.status==='publish').flatMap(e=>{const p=pathFor(e);if(!p||seen.has(p))return [];seen.add(p);return [{params:{slug:p},props:{entry:e}}]})}
-const {entry}=Astro.props;const {Content}=await render(entry);
+
+export async function getStaticPaths() {
+  const articles = await getCollection('articles');
+  const pages = await getCollection('pages');
+  const entries = [...articles, ...pages];
+
+  const seen = new Set();
+
+  return entries
+    .filter((entry) => entry.data.status === 'publish')
+    .flatMap((entry) => {
+      let path;
+
+      try {
+        path = decodeURI(
+          new URL(entry.data.original_url).pathname
+        ).replace(/^\/+|\/+$/g, '');
+      } catch {
+        path = entry.slug;
+      }
+
+      if (!path || seen.has(path)) {
+        return [];
+      }
+
+      seen.add(path);
+
+      return [{
+        params: { slug: path },
+        props: { entry }
+      }];
+    });
+}
+
+const { entry } = Astro.props;
+
+const allArticles = await getCollection(
+  'articles',
+  ({ data }) => data.status === 'publish'
+);
+
+const relatedArticles = allArticles
+  .filter((article) => article.id !== entry.id)
+  .filter((article) =>
+    article.data.categories?.some((category) =>
+      entry.data.categories?.includes(category)
+    )
+  )
+  .slice(0, 3);
+
+const { Content } = await render(entry);
+
+const articleText = entry.body || '';
+const wordCount = articleText
+  .replace(/<[^>]*>/g, ' ')
+  .trim()
+  .split(/\s+/)
+  .filter(Boolean).length;
+
+const readingTime = Math.max(1, Math.ceil(wordCount / 200));
 ---
-<Base title={entry.data.seo_title||entry.data.title} description={entry.data.seo_description||entry.data.title}><article class="wrap" style="padding:54px 0 80px"><p class="muted"><a href="/">Главная</a> / {entry.data.categories?.[0]||'Материал'}</p><p class="accent">{entry.data.categories?.join(' · ')}</p><h1 class="serif" style="font-size:clamp(38px,6vw,64px);line-height:1.1;max-width:900px">{entry.data.title}</h1><p class="muted">{entry.data.date.slice(0,10)}</p>{entry.data.featured_image&&<img src={entry.data.featured_image} alt="" style="width:100%;max-height:520px;object-fit:cover;border-radius:16px;margin:28px 0"/>}<div class="prose"><Content /></div></article></Base>
+
+<Base
+  title={entry.data.seo_title || entry.data.title}
+  description={entry.data.seo_description || entry.data.title}
+>
+  <article class="wrap" style="padding:54px 0 80px">
+    <p class="muted">
+      <a href="/">Главная</a> / {entry.data.categories?.[0] || 'Материал'}
+    </p>
+
+    <header class="article-header">
+  <p class="article-category">
+    {entry.data.categories?.join(' · ')}
+  </p>
+
+  <h1 class="serif article-title">
+    {entry.data.title}
+  </h1>
+
+  <div class="article-meta">
+  <span class="reading-time">
+    <span aria-hidden="true">◷</span>
+    {readingTime} мин.
+  </span>
+</div>
+</header>
+
+    {entry.data.featured_image && (
+      <img
+        src={entry.data.featured_image}
+        alt=""
+        style="width:100%;max-height:520px;object-fit:cover;border-radius:16px;margin:28px 0"
+      />
+    )}
+
+<nav class="article-toc" aria-label="Содержание статьи" hidden>
+  <button class="toc-toggle" type="button" aria-expanded="true">
+    <span>Содержание</span>
+    <span class="toc-arrow">⌄</span>
+  </button>
+  <ol></ol>
+</nav>
+
+    <div class="prose">
+      <Content />
+    </div>
+
+{relatedArticles.length > 0 && (
+  <section class="related-articles">
+    <h2 class="serif">Читайте также</h2>
+
+    <div class="related-grid">
+      {relatedArticles.map((article) => (
+        <a
+          class="card related-card"
+          href={`/${article.data.original_url
+            ? new URL(article.data.original_url).pathname.replace(/^\/+|\/+$/g, '') + '/'
+            : article.slug + '/'}`}
+        >
+          {article.data.featured_image && (
+            <img
+              src={article.data.featured_image}
+              alt=""
+            />
+          )}
+
+          <div class="related-card-content">
+            <p class="accent">Читайте также</p>
+            <h3 class="serif">{article.data.title}</h3>
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+)}
+
+  </article>
+
+<script>
+  const article = document.querySelector('.prose');
+  const toc = document.querySelector('.article-toc');
+  const tocList = toc?.querySelector('ol');
+
+  if (article && toc && tocList) {
+    const headings = article.querySelectorAll('h2, h3');
+
+    if (headings.length >= 2) {
+      headings.forEach((heading, index) => {
+        if (!heading.id) {
+          heading.id = `article-section-${index + 1}`;
+        }
+
+        const li = document.createElement('li');
+        const link = document.createElement('a');
+        const number = document.createElement('span');
+
+        number.textContent = String(index + 1).padStart(2, '0');
+        link.href = `#${heading.id}`;
+        link.append(number, document.createTextNode(heading.textContent.trim()));
+        li.append(link);
+        tocList.append(li);
+      });
+
+      toc.hidden = false;
+const toggle = toc.querySelector('.toc-toggle');
+const list = toc.querySelector('ol');
+
+toggle?.addEventListener('click', () => {
+  const isExpanded = toggle.getAttribute('aria-expanded') === 'true';
+
+  toggle.setAttribute('aria-expanded', String(!isExpanded));
+  list.classList.toggle('toc-collapsed', isExpanded);
+});
+    }
+  }
+</script>
+
+</Base>
